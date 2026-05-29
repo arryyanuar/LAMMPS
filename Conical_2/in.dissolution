@@ -1,0 +1,107 @@
+# Input Script: Dissolution of Polymer Microneedle in Water
+# Read solvated system (12170 atoms needle + 15000 atoms water = 27170 atoms total)
+
+# ===========================================================================
+# 1. Inisialisasi
+# ===========================================================================
+units real
+atom_style full
+boundary p p p
+
+# ===========================================================================
+# 2. Baca File Data
+# ===========================================================================
+read_data molekul/data/microneedle_solvated.data
+comm_modify cutoff 20.0
+
+# ===========================================================================
+# 3. Definisi Group
+# ===========================================================================
+group needle id 1 12170
+group water id 12171 27170
+
+# ===========================================================================
+# 4. Cone Boundary (Conewall untuk penahanan awal)
+# ===========================================================================
+# Gunakan parameter radius akhir setelah dikompresi (r_low=12.0, r_high=36.0)
+region conereg cone z 50.0 50.0 12.0 36.0 10.0 90.0
+fix conewall all wall/region conereg lj126 1.0 3.0 3.367
+
+# ===========================================================================
+# 5. Force Field & Neighbors
+# ===========================================================================
+include topologi/charmm_ff.params
+kspace_style pppm 1.0e-4
+
+neighbor 2.5 bin
+neigh_modify every 1 delay 0 check yes
+
+# ===========================================================================
+# 6. Minimisasi Energi Awal (Resolusi Overlap)
+# ===========================================================================
+thermo_style custom step temp epair emol etotal press
+thermo 50
+print "=== Menjalankan Minimisasi Energi Awal ==="
+minimize 1.0e-4 1.0e-6 5000 50000
+reset_timestep 0
+
+# ===========================================================================
+# 7. SHAKE untuk ikatan H
+# ===========================================================================
+fix shake_h all shake 0.0001 20 0 b 2
+
+# ===========================================================================
+# 8. Fase 1: Ekuilibrasi Air (Jarum Tetap Diam)
+# ===========================================================================
+# Bekukan jarum terlebih dahulu, berikan kecepatan hanya ke molekul air
+velocity needle set 0.0 0.0 0.0
+velocity water create 300.0 12345 dist gaussian mom yes rot yes
+
+timestep 0.5
+# Integrasikan hanya air dengan NVT untuk merelaksasi solven di sekitar jarum
+fix nvt_water water nvt temp 300.0 300.0 100.0
+print "=== Menjalankan Ekuilibrasi Air (Jarum Beku) ==="
+run 5000
+unfix nvt_water
+reset_timestep 0
+
+# ===========================================================================
+# 9. Fase 2: Ekuilibrasi Sistem Utuh (Melepas Pembatasan Cone Wall)
+# ===========================================================================
+# Hapus dinding kerucut agar jarum dapat berinteraksi penuh dengan air
+unfix conewall
+
+# Inisialisasi kecepatan untuk semua atom
+velocity all create 300.0 54321 dist gaussian mom yes rot yes
+
+# Integrasikan seluruh sistem
+fix nvt_eq all nvt temp 300.0 300.0 100.0
+print "=== Menjalankan Ekuilibrasi Seluruh Sistem (Tanpa Dinding) ==="
+run 5000
+unfix nvt_eq
+reset_timestep 0
+
+# ===========================================================================
+# 10. Fase 3: Simulasi Disolusi / Produksi (NVT 300K)
+# ===========================================================================
+# Simpan trajektori disolusi
+shell mkdir -p outputs/trajectories
+dump traj all custom 100 outputs/trajectories/microneedle_dissolution.lammpstrj id mol type xu yu zu
+dump_modify traj sort id
+
+# Hitung MSD (Mean Squared Displacement) untuk molekul air dan jarum
+compute msd_needle needle msd
+compute msd_water water msd
+
+thermo_style custom step temp epair emol etotal press c_msd_needle[4] c_msd_water[4]
+thermo 200
+
+fix nvt_prod all nvt temp 300.0 300.0 100.0
+print "=== Menjalankan Produksi / Simulasi Disolusi ==="
+run 20000
+
+# ===========================================================================
+# 11. Simpan Konfigurasi Akhir
+# ===========================================================================
+write_data molekul/data/microneedle_dissolution_final.data
+print "=== Simulasi disolusi selesai dengan sukses ==="

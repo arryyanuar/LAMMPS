@@ -1,0 +1,100 @@
+# Input Script: Conical Confinement Simulation
+# 10 PLA 30-mer + 10 PVP 30-mer + 20 Leuprolide + 20 Trehalose + 5000 Air TIP3P inside a Cone
+
+# ===========================================================================
+# 1. Inisialisasi
+# ===========================================================================
+units real
+atom_style full
+boundary p p p
+
+# ===========================================================================
+# 2. Baca File Data
+# ===========================================================================
+read_data molekul/data/packed_conical.data
+
+# KRITIS: perlebar zona komunikasi ghost atom untuk polimer rantai panjang
+# Mencegah "Bond atoms missing" error saat MPI domain decomposition
+comm_modify cutoff 20.0
+
+# ===========================================================================
+# 3. Batas Kurungan Kerucut (Conical Confinement Boundary)
+# ===========================================================================
+# Definisi region kerucut sejajar sumbu-Z, berpusat di X=50, Y=50
+# r_low=5.0 pada Z=10.0, r_high=35.0 pada Z=90.0
+region conereg cone z 50.0 50.0 15.0 45.0 10.0 90.0
+
+# Derapkan dinding potensial penolak murni (purely repulsive) untuk menahan atom
+# Potensial LJ 12-6: epsilon=1.0, sigma=3.0, cutoff=3.367 (2^(1/6) * sigma)
+fix conewall all wall/region conereg lj126 1.0 3.0 3.367
+
+# ===========================================================================
+# 4. Force Field
+# ===========================================================================
+include topologi/charmm_ff.params
+kspace_style pppm 1.0e-4
+
+# ===========================================================================
+# 5. Neighbor List
+# ===========================================================================
+neighbor 2.5 bin
+neigh_modify every 1 delay 0 check yes
+
+# ===========================================================================
+# 6. Minimisasi Energi (2 tahap)
+# ===========================================================================
+thermo_style custom step temp epair emol etotal press
+thermo 50
+minimize 1.0e-4 1.0e-6 5000 50000
+reset_timestep 0
+minimize 1.0e-6 1.0e-8 5000 50000
+reset_timestep 0
+
+# ===========================================================================
+# 7. SHAKE pada semua ikatan H (tipe 2)
+# ===========================================================================
+fix shake_h all shake 0.0001 20 0 b 2
+
+# ===========================================================================
+# 8. Fase 1: NVE/limit — relaksasi awal (cegah gaya ekstrem)
+# ===========================================================================
+timestep 0.5
+fix nve_lim all nve/limit 0.05
+thermo 200
+run 2000
+unfix nve_lim
+reset_timestep 0
+
+# ===========================================================================
+# 9. Fase 2: Pemanasan bertahap 50K → 300K (timestep 0.5 fs)
+# ===========================================================================
+velocity all create 50.0 12345 dist gaussian mom yes rot yes
+fix nvt_heat all nvt temp 50.0 300.0 100.0
+fix mom all momentum 100 linear 1 1 1 angular
+run 10000
+unfix nvt_heat
+reset_timestep 0
+
+# ===========================================================================
+# 10. Fase 3: Equilibrasi NVT 300K (tetap 0.5 fs untuk keamanan)
+# ===========================================================================
+fix nvt_eq all nvt temp 300.0 300.0 100.0
+run 10000
+unfix nvt_eq
+reset_timestep 0
+
+# ===========================================================================
+# 11. Fase 4: Produksi NVT 300K — simpan trajektori (0.5 fs, 10000 step)
+# ===========================================================================
+dump traj all custom 20 outputs/trajectories/packed_conical_traj.lammpstrj id mol type xu yu zu
+dump_modify traj sort id
+
+fix nvt_prod all nvt temp 300.0 300.0 100.0
+thermo 200
+run 10000
+
+# ===========================================================================
+# 12. Simpan konfigurasi akhir
+# ===========================================================================
+write_data molekul/data/packed_conical_final.data
+print "=== Simulasi conical selesai dengan sukses ==="

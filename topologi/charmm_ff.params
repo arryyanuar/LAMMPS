@@ -1,0 +1,20 @@
+# Parameter Ikatan (Bonds)
+bond_style harmonic
+bond_coeff 1 300.0 1.5   # bond_type 1: Heavy-Heavy
+bond_coeff 2 400.0 1.09  # bond_type 2: C-H / Hydrogen bonds
+
+# Parameter Sudut (Angles)
+angle_style harmonic
+angle_coeff 1 100.0 109.5  # angle_type 1: K = 100.0, theta0 = 109.5
+
+# Parameter Dihedral (Dihedrals)
+dihedral_style charmm
+dihedral_coeff 1 1.0 2 180 0.0  # dihedral_type 1: K = 1.0, n = 2, delta = 180, weighting = 0.0
+
+# Parameter Non-ikatan (Pair Styles - Lennard-Jones & Coulomb)
+# Menggunakan model elektrostatik jangka panjang (coul/long)
+pair_style lj/cut/coul/long 10.0
+pair_coeff 1 1 0.070 3.55     # Type 1: Carbon (C)
+pair_coeff 2 2 0.200 3.25     # Type 2: Nitrogen (N)
+pair_coeff 3 3 0.1521 3.1507  # Type 3: Oxygen (O) - TIP3P
+pair_coeff 4 4 0.046 0.40      # Type 4: Hydrogen (H) - polar/alkane

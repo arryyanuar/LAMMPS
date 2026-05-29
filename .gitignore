@@ -1,0 +1,34 @@
+# ==============================================================================
+# .gitignore — Menyaring file output dan sampah simulasi agar tidak dilacak Git
+# ==============================================================================
+
+# 1. Output Simulasi & Log (Sangat besar dan terus berubah)
+outputs/logs/*
+outputs/trajectories/*
+outputs/vmd/*.lammpstrj
+outputs/vmd/*.pdb
+*.lammpstrj
+*.profraw
+log.lammps
+log.txt
+log_custom_solvated*.txt
+log_solvated*.txt
+
+# Jangan ignore file panduan visualisasi & setup script di folder VMD
+!outputs/vmd/README_VMD.md
+!outputs/vmd/setup_vmd.tcl
+
+# 2. File Struktur Molekul (Database & Hasil Packing)
+# Di-ignore agar setiap pengguna dapat membuat dan mengkustomisasi molekul mereka sendiri dari awal
+molekul/
+
+
+# 3. Python Cache & System Files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+scratch/

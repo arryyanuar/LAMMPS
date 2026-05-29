@@ -1,0 +1,40 @@
+# Input Script untuk Simulasi Campuran 4 Molekul + Air (Solvated)
+# Menggunakan CHARMM Force Field sederhana
+
+# 1. Inisialisasi
+units real
+atom_style full
+boundary p p p
+
+# 2. Baca File Data Campuran Terlarut (Solvated)
+read_data molekul/data/packed_solvated.data
+
+# 3. Muat Parameter Force Field
+include topologi/charmm_ff.params
+kspace_style pppm 1.0e-4
+
+# 4. Pengaturan Simulasi
+neighbor 2.0 bin
+neigh_modify every 1 delay 0 check yes
+
+# 5. Minimisasi Energi (Relaksasi Struktur Awal)
+thermo 10
+minimize 1.0e-4 1.0e-6 1000 10000
+reset_timestep 0
+
+# 6. Pengaturan Kecepatan & Integrasi Waktu (NVT Ensemble pada 300 K)
+velocity all create 300.0 12345 dist gaussian mom yes rot yes
+timestep 1.0
+fix 1 all nvt temp 300.0 300.0 50.0
+fix 2 all momentum 100 linear 1 1 1 angular
+
+# Terapkan SHAKE pada ikatan yang melibatkan Hidrogen (bond type 2)
+# Ini mencakup ikatan C-H, O-H pada polimer, dan O-H pada air (TIP3P)
+fix 3 all shake 0.0001 20 0 b 2
+
+# 7. Output Trajektori (Menyimpan Molecule ID agar mudah divisualisasikan di OVITO)
+dump 1 all custom 20 outputs/trajectories/packed_solvated_traj.lammpstrj id mol type x y z
+
+# 8. Jalankan Simulasi
+thermo 100
+run 10000

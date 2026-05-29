@@ -1,0 +1,111 @@
+# Input Script: Curing and Compression of Polymer Microneedle
+# Squeezes dry PVP + PLA + Leuprolide + Trehalose (12170 atoms) inside a shrinking Cone
+
+# ===========================================================================
+# 1. Inisialisasi
+# ===========================================================================
+units real
+atom_style full
+boundary p p p
+
+# ===========================================================================
+# 2. Baca File Data
+# ===========================================================================
+read_data molekul/data/microneedle_dry.data
+comm_modify cutoff 20.0
+
+# ===========================================================================
+# 3. Dynamic Cone Region (Compression Mold)
+# ===========================================================================
+# Initial parameters: r_low=15.0 at Z=10.0, r_high=45.0 at Z=90.0
+# We shrink the cone by a factor of 0.8 during the 10000 step curing run.
+# Radii will decrease to r_low=12.0 and r_high=36.0.
+variable rlow equal "15.0 - 3.0 * (step/10000.0)"
+variable rhigh equal "45.0 - 9.0 * (step/10000.0)"
+
+region conereg cone z 50.0 50.0 v_rlow v_rhigh 10.0 90.0
+fix conewall all wall/region conereg lj126 1.0 3.0 3.367
+
+# ===========================================================================
+# 4. Force Field & Neighbors
+# ===========================================================================
+include topologi/charmm_ff.params
+kspace_style pppm 1.0e-4
+
+neighbor 2.5 bin
+neigh_modify every 1 delay 0 check yes
+
+# ===========================================================================
+# 5. Minimisasi Energi Awal (Resolusi Overlap)
+# ===========================================================================
+thermo_style custom step temp epair emol etotal press
+thermo 50
+print "=== Menjalankan Minimisasi Energi Awal ==="
+minimize 1.0e-4 1.0e-6 5000 50000
+
+# ===========================================================================
+# 6. SHAKE untuk ikatan H
+# ===========================================================================
+fix shake_h all shake 0.0001 20 0 b 2
+
+# ===========================================================================
+# 7. Fase 1: NVE/limit (Relaksasi Awal)
+# ===========================================================================
+timestep 0.5
+fix nve_lim all nve/limit 0.05
+run 2000
+unfix nve_lim
+reset_timestep 0
+
+# ===========================================================================
+# 8. Fase 2: Pemanasan & Kompresi Cetakan (50K -> 500K, step 0 -> 10000)
+# ===========================================================================
+# Selama fase ini, variabel rlow dan rhigh akan mengecil seiring berjalannya step
+velocity all create 50.0 12345 dist gaussian mom yes rot yes
+fix nvt_curing all nvt temp 50.0 500.0 100.0
+fix mom all momentum 100 linear 1 1 1 angular
+
+print "=== Menjalankan Fase Curing (Pemanasan & Kompresi Cetakan) ==="
+run 10000
+unfix nvt_curing
+reset_timestep 0
+
+# ===========================================================================
+# 9. Fase 3: Ekuilibrasi Suhu Tinggi (500K, Radii tetap terkompresi)
+# ===========================================================================
+# Set variabel radii ke nilai akhir terkompresi secara statik agar tidak menyusut lagi
+variable rlow delete
+variable rhigh delete
+variable rlow equal 12.0
+variable rhigh equal 36.0
+
+fix nvt_high all nvt temp 500.0 500.0 100.0
+run 5000
+unfix nvt_high
+reset_timestep 0
+
+# ===========================================================================
+# 10. Fase 4: Pendinginan Lambat (Annealing: 500K -> 300K)
+# ===========================================================================
+fix nvt_cool all nvt temp 500.0 300.0 100.0
+print "=== Menjalankan Fase Annealing (Pendinginan Lambat) ==="
+run 10000
+unfix nvt_cool
+reset_timestep 0
+
+# ===========================================================================
+# 11. Fase 5: Ekuilibrasi Akhir (300K)
+# ===========================================================================
+fix nvt_eq all nvt temp 300.0 300.0 100.0
+run 5000
+unfix nvt_eq
+
+# ===========================================================================
+# 12. Simpan Konfigurasi Cured
+# ===========================================================================
+# Simpan sebagai berkas data LAMMPS
+write_data molekul/data/microneedle_cured.data
+# Simpan snapshot PDB terakhir untuk hidrasi di Packmol
+write_dump all pdb molekul/pdb/microneedle_cured.pdb
+
+print "=== Curing selesai dengan sukses ==="
